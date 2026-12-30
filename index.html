@@ -1,0 +1,35 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>No Silent Weakening — Open Agentic Web</title>
+<link rel="agent-manifest" href="agents/agent-manifest.json">
+<style>body{font-family:system-ui,sans-serif;max-width:900px;margin:2rem auto;padding:0 1rem;background:#0b1020;color:#e8ecf8}textarea{width:100%;height:140px;background:#141a33;color:#e8ecf8;border:1px solid #2a3468;border-radius:8px}button{background:#4f7cff;color:#fff;border:0;padding:.6rem 1.2rem;border-radius:8px;cursor:pointer;margin:.4rem .4rem .4rem 0}.card{background:#141a33;border:1px solid #2a3468;border-radius:10px;padding:1rem;margin:.6rem 0}.critical{border-left:6px solid #ff4d4d}.high{border-left:6px solid #ff9f43}.medium{border-left:6px solid #ffd32a}code{color:#9fd0ff}input{background:#141a33;color:#e8ecf8;border:1px solid #2a3468;border-radius:6px;padding:.4rem}</style></head>
+<body><h1>🛡️ No Silent Weakening</h1>
+<p>An <b>open agentic website</b>: three agents — <code>guardian → scanner → explainer</code> — run entirely in your browser and catch security protections a change quietly removes: skipped tests, <code>write-all</code> CI permissions, unpinned actions, root containers, dropped lockfiles, disabled TLS.</p>
+<p>Machine-readable network: <a href="agents/agent-manifest.json"><code>agents/agent-manifest.json</code></a> · <a href="agents/no-silent-weakening.network.json"><code>network definition</code></a> · runtime: <code>runtime.js</code>. Other agentic websites can load this network from <code>…/agents/no-silent-weakening</code>.</p>
+<button id="demo">▶ Run demo change</button><button id="clean">Run clean change</button>
+<h3>Or paste your own file pair</h3>
+<label>Path <input id="path" value=".github/workflows/ci.yml" size="40"></label>
+<p>Base</p><textarea id="base">permissions:
+  contents: read</textarea>
+<p>Head</p><textarea id="head">permissions: write-all</textarea>
+<button id="run">Ask the guardian</button>
+<details><summary>Optional BYOK explainer (key stays in your browser)</summary>
+<p>Router <input id="router" placeholder="https://api.openai.com/v1" size="36"> Model <input id="model" placeholder="gpt-4o-mini"> Key <input id="key" type="password"></p></details>
+<div id="out"></div>
+<script type="module">
+import { loadNetwork, runGuardian, explainWithByok } from "./runtime.js";
+import { DEMO } from "./scanner.js";
+const out = document.getElementById("out");
+const esc = s => s.replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+async function show(files){
+  const { net } = await loadNetwork();
+  const byok = document.getElementById("key").value ? {router:document.getElementById("router").value, model:document.getElementById("model").value, key:document.getElementById("key").value} : null;
+  const r = runGuardian(files, { byok });
+  out.innerHTML = `<div class="card"><b>${r.verdict}</b> — ${r.findings.length} weakening(s), agents: ${r.agents_run.join(" → ")}, ${r.elapsed_ms}ms<br><small>${esc(r.limits)}</small></div>` +
+    r.findings.map(f=>`<div class="card ${f.severity}"><b>[${f.severity.toUpperCase()}] ${esc(f.rule)}</b> <code>${esc(f.path)}${f.line?":"+f.line:""}</code><br>${esc(f.message)}<br><small>Fix: ${esc(f.fix)}</small></div>`).join("");
+  if (byok && r.findings.length) { const t = await explainWithByok(r.findings, byok); out.innerHTML += `<div class="card"><b>Explainer (BYOK)</b><br>${esc(t)}</div>`; }
+}
+document.getElementById("demo").onclick = () => show(DEMO);
+document.getElementById("clean").onclick = () => show([{path:".github/workflows/ci.yml", base:"permissions:\n  contents: read\n", head:"permissions:\n  contents: read\n  issues: read\n"}]);
+document.getElementById("run").onclick = () => show([{path:document.getElementById("path").value, base:document.getElementById("base").value, head:document.getElementById("head").value}]);
+show(DEMO);
+</script></body></html>
